@@ -1,4 +1,4 @@
-"""Run the molecule pipeline with a CSV or REINVENT source."""
+"""Run the molecule pipeline with a CSV, PubChem or REINVENT source."""
 
 import argparse
 import logging
@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 from pipeline.graph_generator import GraphGenerator
-from pipeline.sources import CsvSource, ReinventSource
+from pipeline.sources import CsvSource, PubChemSource, ReinventSource
 
 
 def positive_int(value: str) -> int:
@@ -47,11 +47,16 @@ def main() -> None:
     sources.add_parser("reinvent").add_argument(
         "--num-smiles", type=positive_int, default=30
     )
+    sources.add_parser("pubchem", help="fetch molecules by PubChem CID").add_argument(
+        "cids", nargs="+", metavar="CID", help="one or more PubChem compound IDs"
+    )
     args = parser.parse_args()
     configure_logging(args)
     try:
         if args.source == "csv":
             source = CsvSource(args.input_file_path)
+        elif args.source == "pubchem":
+            source = PubChemSource(args.cids)
         else:
             source = ReinventSource(args.num_smiles)
         GraphGenerator(source, args.output, workers=args.workers).run()
