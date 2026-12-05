@@ -2,59 +2,55 @@
 
 ## Description
 
-Pipeline for chemoinformatics analysis of molecules dataset (based on RDKit):
+This RDKit pipeline reads molecular SMILES from a CSV file or samples them with REINVENT4. It calculates MW, LogP, TPSA, HBD, HBA, rotatable bonds, ring count and QED, and reports whether all four configured Lipinski thresholds pass. The pipeline clusters Morgan fingerprints (radius 2, 4096 bits) with Butina using Tanimoto distances and displays the clusters in an interactive TMAP/Faerun graph.
 
-1. parses molecules in SMILES format from users data (default: `data/molecules.csv`, columns `mol_id`, `smiles`);
-2. validates structures and obtains descriptors: MW, LogP, TPSA, HBD, HBA, number of rotating bonds, amount of rings, QED;
-3. estimates correspondence to rule of 5 Lipinsk (`Ro5_pass`);
-4. clusterises molecules by Butina algorithm based on Tannimoto similarity (Morgan-отпечатки, radius=2, 4096 bit);
-5. builds TMAP dimensionality reduction and saves interactive visualisation (Faerun) and table of results into provided output file (default: `output/molecules_new.csv`).
+## Structure
 
-## Structure:
+| Module | Responsibility |
+| --- | --- |
+| `main.py` | Select the CSV or REINVENT source and configure logging |
+| `reference_pipeline.py` | Original CSV command and flags |
+| `pipeline/sources/` | Read CSV rows or run REINVENT4 and convert its SMILES into rows |
+| `pipeline/molecules.py`, `pipeline/processing.py` | Calculate descriptors and separate valid and invalid rows |
+| `pipeline/clustering.py`, `pipeline/plotting.py` | Butina clusters and interactive TMAP/Faerun graph |
+| `pipeline/reporting.py`, `pipeline/graph_generator.py` | Console and CSV output, pipeline orchestration |
+| `tests/` | Regression and command-line tests |
 
+## Running the pipeline
+
+Use Python 3.12 or later and install the locked dependencies with `uv sync --locked`.
+
+```bash
+# Original CSV interface (-i, -o, -I, -d, -D)
+uv run python reference_pipeline.py -d data -i molecules.csv -D output_check
+
+# Modular CLI: global arguments go before the source name
+uv run python main.py --output output_csv --workers 2 --log-file output_csv/run.log csv data/molecules.csv
 ```
-data/molecules.csv       # input data
-output/                  # results (CSV and HTML-visualisation)
-reference_pipeline.py    # main script
-pyproject.toml, uv.lock  # dependencies
+
+The standard output includes a summary and the first ten valid molecules. Pipeline logs go to stderr and optionally to the file given by `--log-file`. Set `--log-level DEBUG|INFO|WARNING|ERROR` to select verbosity.
+
+`--workers` controls descriptor and fingerprint calculation. The default is one process. Larger values use separate worker processes and retain input row order. For small inputs, starting processes can cost more time than it saves. Butina uses all pairwise distances and still requires quadratic memory.
+
+## Sampling with REINVENT4
+
+Install REINVENT4 in its own environment and supply a compatible small-molecule prior. Copy `.env.example` to `.env` and set `REINVENT_EXECUTABLE` and `REINVENT_MODEL_FILE` to absolute paths. CSV mode requires only the project dependencies.
+
+```bash
+uv run --env-file .env python main.py --output output_reinvent --workers 2 reinvent --num-smiles 30
 ```
 
-## System requirements
+The external program samples on CPU. The pipeline reads the generated `SMILES` column, assigns IDs starting at `REINV_0`, and uses the same analysis as CSV input. The requested sample size is passed to REINVENT. The number of returned rows can differ, for example after duplicate removal.
 
-- Python 3.12 or higher
-- [uv](https://docs.astral.sh/uv/) — package manager and environments
-- Windows, Linux and macOS
-- Main dependencies (installed automatically): `rdkit`, `tmap2`, `faerun`, `numpy`, `matplotlib<3.9`
-- Modern browser for results viewing
+## Results and checks
 
-## Instruction
+Use a separate output directory for each dataset. The modular CLI writes `molecules_processed.csv` for valid molecules and `molecules_invalid.csv` when invalid records occur. The original CLI keeps its historical invalid filename, `molecules_invalid`, configurable with `-I`. With at least two valid molecules, open `molecules.html` in a browser and keep `molecules.js` alongside it.
 
-1. Clone repository and swithc to project directory:
+```bash
+uv run python -m unittest discover -s tests -v
+```
 
-   ```bash
-   git clone <URL репозитория>
-   cd PythonPro
-   ```
-
-2. Create environment and install dependecies:
-
-   ```bash
-   uv sync
-   ```
-
-3. Launch pipeline:
-
-   ```bash
-   uv run python reference_pipeline.py
-
-   # or with user files
-   uv run python reference_pipeline.py -i <User input file path> -o <User output file path>
-
-   # or with user files and assigned directories
-   uv run python reference_pipeline.py -i <User input file path> -o <User output file path> -d <input directory> -D <output directory>
-   ```
-
-4. Results appear in provided directory or defaults `output/` one: table `molecules_new.csv` (or user's if assigned) and HTML-file woth visualisation `molecules.html`, which should be opened in web-browser.
+The automated REINVENT test checks the subprocess configuration and CSV conversion using a stand-in. The sampling command above exercises an installed model.
 
 ## Contact information
 

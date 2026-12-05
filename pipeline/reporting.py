@@ -1,0 +1,27 @@
+"""CSV reports and the console summary."""
+
+import csv
+from pathlib import Path
+
+from pipeline.molecules import Molecule
+
+
+def write_csv(file_path: str, values: list[dict]) -> None:
+    if values:
+        path = Path(file_path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", newline="", encoding="utf-8") as file:
+            writer = csv.DictWriter(file, fieldnames=list(values[0]))
+            writer.writeheader()
+            writer.writerows(values)
+
+
+def print_statistics(molecules: list[Molecule], invalid_count: int) -> None:
+    total = len(molecules) + invalid_count
+    print(f"Valid molecules: {len(molecules)} / {total}")
+    print(f"Ro5 pass: {sum(m.ro5_pass for m in molecules)} / {total}")
+    if molecules:
+        weights = [m.MW for m in molecules]
+        print(f"MW range: {min(weights):.1f} — {max(weights):.1f}")
+        for m in molecules[:10]:
+            print(m.mol_id, m.MW, m.LogP, m.TPSA, m.QED, m.ro5_pass)
