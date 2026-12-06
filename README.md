@@ -42,17 +42,14 @@ Run these commands from the repository root on macOS or Linux. This benchmark ca
 uv run python -m benchmarks.processing --copies 1 --workers 1
 uv run python -m benchmarks.processing --copies 1 --workers 2
 
-# Repeat the measurement matrix. Run configurations sequentially to avoid competition.
-mkdir -p output_benchmark
-for run in 1 2 3; do
-  for copies in 1 20 100 400; do
-    for workers in 1 2 4; do
-      uv run python -m benchmarks.processing --copies "$copies" --workers "$workers" \
-        > "output_benchmark/run-${run}-${copies}-${workers}.txt"
-    done
-  done
-done
+# Full matrix for the table below: 3 repeats × 4 input sizes × 3 worker counts
+uv run python -m benchmarks.matrix
+
+# Quick comparison: 2 sizes × 2 worker counts, one run each
+uv run python -m benchmarks.matrix --runs 1 --copies 1 400 --workers 1 4 --output output_quick
 ```
+
+Invoke `uv` once for the matrix. The runner uses that environment’s Python executable for each measurement. Each configuration runs sequentially in a fresh interpreter and writes a per-PID report to `output_benchmark/run-<run>-<copies>-<workers>.txt` by default. Choose fewer input sizes or worker counts for exploratory comparisons. Use repeated runs for the reported medians.
 
 Measured on macOS 26.4.1 (arm64, 18 logical CPUs reported), Python 3.12.16 and RDKit 2026.09.1. Each cell is the median wall time in seconds from three fresh interpreter runs. Timing starts after imports and CSV loading and includes pool startup, transfer of results and shutdown. It excludes clustering and plotting. Each larger input repeats the same 28 rows in memory; every copy triggers fresh descriptor calculations. The row dictionaries are reused, so memory for a real CSV of distinct rows can be higher.
 
