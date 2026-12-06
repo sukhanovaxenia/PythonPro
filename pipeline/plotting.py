@@ -1,22 +1,35 @@
 """Build the TMAP layout and render it with Faerun."""
 
+import logging
+
 import numpy as np
 from faerun import Faerun
+from rdkit.DataStructs import ConvertToNumpyArray
 from tmap import TMAP
 
 from pipeline.molecules import Molecule
+
+logger = logging.getLogger(__name__)
 
 
 def plot_graph(
     molecules: list[Molecule], cluster_labels: list[int], output_folder: str
 ) -> None:
-    fingerprints = np.array(
-        [list(molecule.fingerprint) for molecule in molecules],
-        dtype=np.uint8,
+    if len(molecules) < 2 or len(cluster_labels) != len(molecules):
+        raise ValueError(
+            "Plot requires at least two molecules and one cluster label per molecule"
+        )
+    fingerprints = np.empty(
+        (len(molecules), molecules[0].fingerprint.GetNumBits()), dtype=np.uint8
     )
-    n_neighbors = min(
-        10, len(fingerprints) - 1
-    )  # limit neighbors to avoid errors with small datasets
+    for i, molecule in enumerate(molecules):
+        ConvertToNumpyArray(molecule.fingerprint, fingerprints[i])
+    n_neighbors = min(10, len(fingerprints) - 1)
+    logger.info(
+        "Building TMAP layout for %d molecules (%d neighbors)",
+        len(molecules),
+        n_neighbors,
+    )
     x, y, s, t = TMAP(metric="jaccard", n_neighbors=n_neighbors).fit_transform(
         fingerprints
     )

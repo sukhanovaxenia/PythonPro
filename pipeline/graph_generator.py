@@ -57,12 +57,9 @@ class GraphGenerator:
 
     def run(self) -> None:
         Path(self.output_folder).mkdir(parents=True, exist_ok=True)
+        logger.info("Loading rows from %s", type(self.source).__name__)
+        self._cluster_labels = []
         self.load_molecule()
-        logger.info(
-            "Calculating descriptors for %d rows (workers=%s)",
-            len(self._rows),
-            self.workers,
-        )
         self.calculate_properties()
         self.print_statistics()
         self.save_processed_data(self.invalid_output_file_path, self._invalid_molecules)

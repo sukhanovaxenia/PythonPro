@@ -1,9 +1,10 @@
 """Original CSV command line interface for PythonPro."""
 
 import argparse
+import logging
 from pathlib import Path
 
-from main import add_runtime_arguments, configure_logging
+from pipeline.cli import add_runtime_arguments, logged_run
 from pipeline.graph_generator import GraphGenerator as AnalysisPipeline
 from pipeline.molecules import Molecule
 from pipeline.processing import WorkerSetting
@@ -42,15 +43,16 @@ def main() -> None:
     parser.add_argument("--output_dir", "-D", default="output")
     add_runtime_arguments(parser)
     args = parser.parse_args()
-    configure_logging(args)
-    source = Path(args.input_dir) / args.input
-    print(f"Launching pipeline for {source.name}...")
-    GraphGenerator(
-        str(source),
-        str(Path(args.output_dir) / args.output),
-        str(Path(args.output_dir) / args.invalid_output),
-        workers=args.workers,
-    ).run()
+    with logged_run(parser, args):
+        source = Path(args.input_dir) / args.input
+        logging.getLogger(__name__).info("Starting CSV analysis from %s", source)
+        print(f"Launching pipeline for {source.name}...")
+        GraphGenerator(
+            str(source),
+            str(Path(args.output_dir) / args.output),
+            str(Path(args.output_dir) / args.invalid_output),
+            workers=args.workers,
+        ).run()
 
 
 if __name__ == "__main__":

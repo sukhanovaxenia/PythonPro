@@ -1,9 +1,12 @@
 """Properties of one validated molecule."""
 
+import logging
 from typing import Self
 
 from rdkit import Chem
 from rdkit.Chem import Crippen, Descriptors, rdFingerprintGenerator, rdMolDescriptors
+
+logger = logging.getLogger(__name__)
 
 
 class Molecule:
@@ -32,13 +35,20 @@ class Molecule:
 
     @classmethod
     def from_row(cls, row: dict) -> Self | None:
-        smiles = row["smiles"]
-        if not smiles or not smiles.strip():
+        mol_id = row.get("mol_id")
+        smiles = row.get("smiles")
+        if (
+            not isinstance(mol_id, str)
+            or not mol_id.strip()
+            or not isinstance(smiles, str)
+            or not smiles.strip()
+        ):
+            logger.debug("Missing molecule ID or SMILES: mol_id=%r", mol_id)
             return None
         molecule = Chem.MolFromSmiles(smiles)
         if molecule is None:
             return None
-        return cls(row["mol_id"], smiles, molecule)
+        return cls(mol_id, smiles, molecule)
 
     @property
     def ro5_pass(self) -> bool:

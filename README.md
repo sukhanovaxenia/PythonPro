@@ -29,7 +29,13 @@ uv run python reference_pipeline.py -d data -i molecules.csv -D output_check
 uv run python main.py --output output_csv --workers 2 --log-file output_csv/run.log csv data/molecules.csv
 ```
 
-The standard output includes a summary and the first ten valid molecules. Pipeline logs go to stderr and optionally to the file given by `--log-file`. Set `--log-level DEBUG|INFO|WARNING|ERROR` to select verbosity.
+Both entry points and both benchmark commands accept `--log-file` and `--log-level`. INFO records the source, effective worker count, report paths, graph stages and elapsed time. DEBUG adds individual rejected IDs, PubChem attempts and error tracebacks. Messages go to stderr and, if requested, the log file. Descriptor statistics and benchmark measurements remain on stdout.
+
+```bash
+uv run python reference_pipeline.py -D output_check --log-file output_check/run.log
+uv run python main.py --output output_pubchem --log-file output_pubchem/run.log --log-level DEBUG pubchem 2244 2519
+uv run python -m benchmarks.matrix --runs 1 --copies 1 --workers 1 2 --log-file output_benchmark/run.log
+```
 
 `--workers` controls descriptor and fingerprint calculation. The default is one process. Explicit counts use up to the requested number of processes and retain input row order. The optional `--workers auto` uses one process below 11,200 input rows and up to four at or above that size, limited by detected CPU availability. On machines with tighter memory or CPU quotas, use an explicit count. For small inputs, starting processes can cost more time than it saves. Butina uses all pairwise distances and still requires quadratic memory.
 
@@ -99,7 +105,7 @@ Pass one or more numeric compound IDs in the order you want them processed.
 uv run python main.py --output output_pubchem --log-file output_pubchem/run.log pubchem 2244 2519
 ```
 
-The source requests the full SMILES property. The returned CID becomes `mol_id`. Duplicate IDs are fetched once per run. Requests are serial, with a minimum 0.3-second pause between attempts and a 10-second network timeout. For timeouts, connection errors and HTTP 408, 429, 500, 502, 503 or 504, it makes at most three attempts per CID. Retries use increasing delays and honor a longer `Retry-After` value. The rate limiter is local to one run. If several jobs share an IP, coordinate their request rate. [PubChem usage policy](https://pubchem.ncbi.nlm.nih.gov/docs/programmatic-access)
+The source reuses a requests session across CIDs and checks the HTTP status before decoding JSON. It requests the full SMILES property. The returned CID becomes `mol_id`. Duplicate IDs are fetched once per run. Requests are serial, with a minimum 0.3-second pause between attempts and a 10-second network timeout. For timeouts, connection errors and HTTP 408, 429, 500, 502, 503 or 504, it makes at most three attempts per CID. Retries use increasing delays and honor a longer `Retry-After` value. The rate limiter is local to one run. If several jobs share an IP, coordinate their request rate. [PubChem usage policy](https://pubchem.ncbi.nlm.nih.gov/docs/programmatic-access)
 
 The log identifies malformed or missing CIDs and failed requests. The invalid-molecule CSV contains retrieved records with empty or unparseable SMILES. Console molecule counts refer to retrieved records. If no records are retrieved, the command exits with an error. For larger datasets, save the processed CID/SMILES columns for reuse with the CSV source.
 

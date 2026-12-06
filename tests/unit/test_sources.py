@@ -16,6 +16,13 @@ class SourceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "smiles"):
                 CsvSource(str(path)).get_rows()
 
+    def test_csv_with_extra_values_reports_line_number(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "malformed.csv"
+            path.write_text("mol_id,smiles\na,CCO\nb,C,extra\n")
+            with self.assertRaisesRegex(ValueError, "line 3"):
+                CsvSource(str(path)).get_rows()
+
     def test_reinvent_configuration_and_output(self):
         def sample(command, *, check, cwd):
             self.assertTrue(check)

@@ -3,6 +3,7 @@
 import logging
 import os
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import ExitStack
 from multiprocessing import get_context
 from typing import Literal
 
@@ -33,21 +34,24 @@ def calculate_properties(
     rows: list[dict], workers: WorkerSetting = 1
 ) -> tuple[list[Molecule], list[dict]]:
     count = worker_count(len(rows), workers)
-    if workers == "auto":
-        logger.info("Selected %d process(es) for %d rows", count, len(rows))
-    if count == 1:
-        molecules = [Molecule.from_row(row) for row in rows]
-    else:
-        chunksize = max(1, len(rows) // (4 * count))
-        with ProcessPoolExecutor(
-            max_workers=count, mp_context=get_context("spawn")
-        ) as pool:
-            molecules = list(pool.map(Molecule.from_row, rows, chunksize=chunksize))
-
+    logger.info(
+        "Calculating descriptors for %d rows using %d process(es)", len(rows), count
+    )
     valid, invalid = [], []
-    for row, molecule in zip(rows, molecules, strict=True):
-        if molecule is None:
-            invalid.append(row)
+    with ExitStack() as stack:
+        if count == 1:
+            molecules = map(Molecule.from_row, rows)
         else:
-            valid.append(molecule)
+            chunksize = max(1, len(rows) // (4 * count))
+            logger.debug("Descriptor pool chunksize=%d", chunksize)
+            pool = stack.enter_context(
+                ProcessPoolExecutor(max_workers=count, mp_context=get_context("spawn"))
+            )
+            molecules = pool.map(Molecule.from_row, rows, chunksize=chunksize)
+        for row, molecule in zip(rows, molecules, strict=True):
+            if molecule is None:
+                logger.debug("Invalid molecule mol_id=%r", row.get("mol_id"))
+                invalid.append(row)
+            else:
+                valid.append(molecule)
     return valid, invalid

@@ -2,12 +2,17 @@
 
 import argparse
 import csv
+import logging
 import os
 import resource
 import sys
 import time
 from multiprocessing.util import Finalize
 from pathlib import Path
+
+from pipeline.cli import add_log_arguments, logged_run
+
+logger = logging.getLogger(__name__)
 
 
 def report_usage(role: str) -> None:
@@ -28,20 +33,25 @@ def main() -> None:
     parser.add_argument("--csv", default="data/molecules.csv")
     parser.add_argument("--copies", type=int, default=1)
     parser.add_argument("--workers", type=int, default=1)
+    add_log_arguments(parser)
     args = parser.parse_args()
     if args.copies < 1 or args.workers < 1:
         parser.error("--copies and --workers must be positive")
-    with Path(args.csv).open(newline="", encoding="utf-8-sig") as file:
-        rows = list(csv.DictReader(file)) * args.copies
-    print("role       pid    ppid   user_s    sys_s peak_RSS_MiB", flush=True)
-    start = time.perf_counter()
-    valid, invalid = calculate_properties(rows, workers=args.workers)
-    elapsed = time.perf_counter() - start
-    report_usage("parent")
-    print(
-        f"rows={len(rows)} workers={args.workers} valid={len(valid)} "
-        f"invalid={len(invalid)} wall_s={elapsed:.4f}"
-    )
+    with logged_run(parser, args):
+        logger.info(
+            "Profiling %s, copies=%d, workers=%d", args.csv, args.copies, args.workers
+        )
+        with Path(args.csv).open(newline="", encoding="utf-8-sig") as file:
+            rows = list(csv.DictReader(file)) * args.copies
+        print("role       pid    ppid   user_s    sys_s peak_RSS_MiB", flush=True)
+        start = time.perf_counter()
+        valid, invalid = calculate_properties(rows, workers=args.workers)
+        elapsed = time.perf_counter() - start
+        report_usage("parent")
+        print(
+            f"rows={len(rows)} workers={args.workers} valid={len(valid)} "
+            f"invalid={len(invalid)} wall_s={elapsed:.4f}"
+        )
 
 
 if __name__ == "__main__":

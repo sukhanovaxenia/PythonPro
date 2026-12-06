@@ -52,7 +52,9 @@ class ReinventSource(Source):
                     raise ValueError(
                         "REINVENT sampling CSV must contain a SMILES column"
                     )
-                return [
+                rows = [
                     {"mol_id": f"REINV_{index}", "smiles": row["SMILES"]}
                     for index, row in enumerate(reader)
                 ]
+            logger.info("Read %d sampled records from REINVENT", len(rows))
+            return rows

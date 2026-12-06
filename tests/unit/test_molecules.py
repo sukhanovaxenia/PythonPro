@@ -52,6 +52,10 @@ class MoleculeTests(unittest.TestCase):
                     Molecule.from_row({"mol_id": "bad", "smiles": smiles})
                 )
 
+    def test_missing_identifier_is_invalid(self):
+        for value in (None, "", "   "):
+            self.assertIsNone(Molecule.from_row({"mol_id": value, "smiles": "CCO"}))
+
 
 class Ro5Tests(unittest.TestCase):
     def setUp(self):

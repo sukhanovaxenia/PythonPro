@@ -2,50 +2,10 @@
 
 import argparse
 import logging
-import subprocess
-from pathlib import Path
 
+from pipeline.cli import add_runtime_arguments, logged_run, positive_int
 from pipeline.graph_generator import GraphGenerator
-from pipeline.processing import WorkerSetting
 from pipeline.sources import CsvSource, PubChemSource, ReinventSource
-
-
-def positive_int(value: str) -> int:
-    number = int(value)
-    if number < 1:
-        raise argparse.ArgumentTypeError("must be a positive integer")
-    return number
-
-
-def parse_workers(value: str) -> WorkerSetting:
-    if value == "auto":
-        return "auto"
-    return positive_int(value)
-
-
-def add_runtime_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "--workers",
-        type=parse_workers,
-        default=1,
-        help="descriptor processes: positive integer or auto (default: 1)",
-    )
-    parser.add_argument(
-        "--log-level", choices=["DEBUG", "INFO", "WARNING", "ERROR"], default="INFO"
-    )
-    parser.add_argument("--log-file", help="also save pipeline logs to this file")
-
-
-def configure_logging(args: argparse.Namespace) -> None:
-    handlers = [logging.StreamHandler()]
-    if args.log_file:
-        Path(args.log_file).parent.mkdir(parents=True, exist_ok=True)
-        handlers.append(logging.FileHandler(args.log_file, encoding="utf-8"))
-    logging.basicConfig(
-        level=args.log_level,
-        format="%(levelname)s %(name)s: %(message)s",
-        handlers=handlers,
-    )
 
 
 def main() -> None:
@@ -61,8 +21,10 @@ def main() -> None:
         "cids", nargs="+", metavar="CID", help="one or more PubChem compound IDs"
     )
     args = parser.parse_args()
-    configure_logging(args)
-    try:
+    with logged_run(parser, args):
+        logging.getLogger(__name__).info(
+            "Starting %s analysis in %s", args.source, args.output
+        )
         if args.source == "csv":
             source = CsvSource(args.input_file_path)
         elif args.source == "pubchem":
@@ -70,9 +32,6 @@ def main() -> None:
         else:
             source = ReinventSource(args.num_smiles)
         GraphGenerator(source, args.output, workers=args.workers).run()
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        logging.getLogger(__name__).error("Pipeline failed: %s", error)
-        parser.exit(1)
 
 
 if __name__ == "__main__":

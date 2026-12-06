@@ -67,6 +67,35 @@ class CommandLineTests(unittest.TestCase):
             for name in ("molecules.html", "molecules.js"):
                 self.assertGreater((d / name).stat().st_size, 0)
 
+    def test_both_entry_points_log_failures(self):
+        with TemporaryDirectory() as folder:
+            output = Path(folder)
+            missing = str(output / "absent.csv")
+            for script, args in (
+                ("main.py", ["--output", folder, "csv", missing]),
+                ("reference_pipeline.py", ["-D", folder, "-i", missing]),
+            ):
+                with self.subTest(script=script):
+                    logfile = output / f"{script}.log"
+                    proc = subprocess.run(
+                        [
+                            sys.executable,
+                            str(ROOT / script),
+                            "--log-file",
+                            str(logfile),
+                            "--log-level",
+                            "DEBUG",
+                            *args,
+                        ],
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(proc.returncode, 1)
+                    self.assertIn("Pipeline failed", proc.stderr)
+                    self.assertIn("FileNotFoundError", logfile.read_text())
+                    self.assertNotIn("Run completed", logfile.read_text())
+
     def test_all_invalid(self):
         with TemporaryDirectory() as folder:
             d = Path(folder)

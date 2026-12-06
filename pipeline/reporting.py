@@ -1,9 +1,12 @@
 """CSV reports and the console summary."""
 
 import csv
+import logging
 from pathlib import Path
 
 from pipeline.molecules import Molecule
+
+logger = logging.getLogger(__name__)
 
 
 def write_csv(file_path: str, values: list[dict]) -> None:
@@ -14,6 +17,7 @@ def write_csv(file_path: str, values: list[dict]) -> None:
             writer = csv.DictWriter(file, fieldnames=list(values[0]))
             writer.writeheader()
             writer.writerows(values)
+        logger.info("Wrote %d rows to %s", len(values), path)
 
 
 def print_statistics(molecules: list[Molecule], invalid_count: int) -> None:
@@ -21,7 +25,8 @@ def print_statistics(molecules: list[Molecule], invalid_count: int) -> None:
     print(f"Valid molecules: {len(molecules)} / {total}")
     print(f"Ro5 pass: {sum(m.ro5_pass for m in molecules)} / {total}")
     if molecules:
-        weights = [m.MW for m in molecules]
-        print(f"MW range: {min(weights):.1f} — {max(weights):.1f}")
+        print(
+            f"MW range: {min(m.MW for m in molecules):.1f} — {max(m.MW for m in molecules):.1f}"
+        )
         for m in molecules[:10]:
             print(m.mol_id, m.MW, m.LogP, m.TPSA, m.QED, m.ro5_pass)
