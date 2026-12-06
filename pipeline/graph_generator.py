@@ -4,7 +4,7 @@ import logging
 from pathlib import Path
 
 from pipeline.clustering import clusterise
-from pipeline.processing import calculate_properties
+from pipeline.processing import WorkerSetting, calculate_properties
 from pipeline.reporting import print_statistics, write_csv
 from pipeline.sources import Source
 
@@ -17,7 +17,7 @@ class GraphGenerator:
         source: Source,
         output_folder: str,
         *,
-        workers: int = 1,
+        workers: WorkerSetting = 1,
         output_name: str = "molecules_processed.csv",
         invalid_name: str = "molecules_invalid.csv",
     ) -> None:
@@ -59,7 +59,7 @@ class GraphGenerator:
         Path(self.output_folder).mkdir(parents=True, exist_ok=True)
         self.load_molecule()
         logger.info(
-            "Calculating descriptors for %d rows (workers=%d)",
+            "Calculating descriptors for %d rows (workers=%s)",
             len(self._rows),
             self.workers,
         )

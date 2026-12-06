@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 from pipeline.graph_generator import GraphGenerator
+from pipeline.processing import WorkerSetting
 from pipeline.sources import CsvSource, PubChemSource, ReinventSource
 
 
@@ -16,9 +17,18 @@ def positive_int(value: str) -> int:
     return number
 
 
+def parse_workers(value: str) -> WorkerSetting:
+    if value == "auto":
+        return "auto"
+    return positive_int(value)
+
+
 def add_runtime_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
-        "--workers", type=positive_int, default=1, help="descriptor worker processes"
+        "--workers",
+        type=parse_workers,
+        default=1,
+        help="descriptor processes: positive integer or auto (default: 1)",
     )
     parser.add_argument(
         "--log-level", choices=["DEBUG", "INFO", "WARNING", "ERROR"], default="INFO"

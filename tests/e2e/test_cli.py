@@ -96,7 +96,7 @@ class CommandLineTests(unittest.TestCase):
             root = Path(folder)
             data = root / "input.csv"
             data.write_text("mol_id,smiles\na,CCO\nb,C1\nc,c1ccccc1\nd,CCO\n")
-            for workers in ("1", "2"):
+            for workers in ("1", "2", "auto"):
                 subprocess.run(
                     [
                         sys.executable,
@@ -112,7 +112,6 @@ class CommandLineTests(unittest.TestCase):
                     capture_output=True,
                 )
             for report in ("molecules_processed.csv", "molecules_invalid.csv"):
-                self.assertEqual(
-                    (root / "1" / report).read_bytes(),
-                    (root / "2" / report).read_bytes(),
-                )
+                expected = (root / "1" / report).read_bytes()
+                for workers in ("2", "auto"):
+                    self.assertEqual(expected, (root / workers / report).read_bytes())

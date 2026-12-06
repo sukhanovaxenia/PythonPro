@@ -1,7 +1,9 @@
+import os
 import unittest
+from unittest.mock import patch
 
 from pipeline.clustering import clusterise
-from pipeline.processing import calculate_properties
+from pipeline.processing import AUTO_POOL_MIN_ROWS, calculate_properties, worker_count
 
 ROWS = [
     {"mol_id": "first", "smiles": "CCO"},
@@ -29,3 +31,22 @@ class ProcessingTests(unittest.TestCase):
     def test_nonpositive_workers(self):
         with self.assertRaisesRegex(ValueError, "workers"):
             calculate_properties(ROWS, workers=0)
+
+    def test_auto_small_input_uses_no_pool(self):
+        with patch("pipeline.processing.ProcessPoolExecutor") as pool:
+            self.assertEqual(calculate_properties([], "auto"), ([], []))
+            valid, invalid = calculate_properties(ROWS, "auto")
+            self.assertEqual(len(valid), 3)
+            self.assertEqual(len(invalid), 2)
+            pool.assert_not_called()
+
+    def test_auto_cutoff_and_cpu_limit(self):
+        with patch.object(os, "sched_getaffinity", create=True, return_value={0, 1}):
+            self.assertEqual(worker_count(AUTO_POOL_MIN_ROWS - 1, "auto"), 1)
+            self.assertEqual(worker_count(AUTO_POOL_MIN_ROWS, "auto"), 2)
+        with patch.object(
+            os, "sched_getaffinity", create=True, return_value=set(range(12))
+        ):
+            self.assertEqual(worker_count(AUTO_POOL_MIN_ROWS, "auto"), 4)
+        self.assertEqual(worker_count(2, 4), 2)
+        self.assertEqual(worker_count(28, 4), 4)

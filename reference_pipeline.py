@@ -6,6 +6,7 @@ from pathlib import Path
 from main import add_runtime_arguments, configure_logging
 from pipeline.graph_generator import GraphGenerator as AnalysisPipeline
 from pipeline.molecules import Molecule
+from pipeline.processing import WorkerSetting
 from pipeline.sources import CsvSource
 
 __all__ = ["GraphGenerator", "Molecule"]
@@ -20,7 +21,7 @@ class GraphGenerator(AnalysisPipeline):
         output_file_path: str,
         invalid_output_file_path: str,
         *,
-        workers: int = 1,
+        workers: WorkerSetting = 1,
     ) -> None:
         self.input_file_path = input_file_path
         super().__init__(

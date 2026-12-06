@@ -14,7 +14,7 @@ This RDKit pipeline reads molecular SMILES from a CSV file, retrieves them by Pu
 | `pipeline/molecules.py`, `pipeline/processing.py` | Calculate descriptors and separate valid and invalid rows |
 | `pipeline/clustering.py`, `pipeline/plotting.py` | Butina clusters and interactive TMAP/Faerun graph |
 | `pipeline/reporting.py`, `pipeline/graph_generator.py` | Console and CSV output, pipeline orchestration |
-| `tests/unit/` | Isolated tests for processing, sources, throttling and retries |
+| `tests/unit/` | Molecule descriptors and fingerprints, Ro5 boundaries, console statistics, processing and sources |
 | `tests/e2e/` | CLI runs through report and graph generation |
 
 ## Running the pipeline
@@ -31,7 +31,68 @@ uv run python main.py --output output_csv --workers 2 --log-file output_csv/run.
 
 The standard output includes a summary and the first ten valid molecules. Pipeline logs go to stderr and optionally to the file given by `--log-file`. Set `--log-level DEBUG|INFO|WARNING|ERROR` to select verbosity.
 
-`--workers` controls descriptor and fingerprint calculation. The default is one process. Larger values use separate worker processes and retain input row order. For small inputs, starting processes can cost more time than it saves. Butina uses all pairwise distances and still requires quadratic memory.
+`--workers` controls descriptor and fingerprint calculation. The default is one process. Explicit counts use up to the requested number of processes and retain input row order. The optional `--workers auto` uses one process below 11,200 input rows and up to four at or above that size, limited by detected CPU availability. On machines with tighter memory or CPU quotas, use an explicit count. For small inputs, starting processes can cost more time than it saves. Butina uses all pairwise distances and still requires quadratic memory.
+
+## Measuring descriptor processing
+
+Run these commands from the repository root on macOS or Linux. This benchmark calls the same `calculate_properties()` as the CLI. Each run prints one line per compute PID (parent and every pool worker). It uses the Python standard library.
+
+```bash
+# With the original 28 rows, compare direct execution with a two-worker pool
+uv run python -m benchmarks.processing --copies 1 --workers 1
+uv run python -m benchmarks.processing --copies 1 --workers 2
+
+# Repeat the measurement matrix. Run configurations sequentially to avoid competition.
+mkdir -p output_benchmark
+for run in 1 2 3; do
+  for copies in 1 20 100 400; do
+    for workers in 1 2 4; do
+      uv run python -m benchmarks.processing --copies "$copies" --workers "$workers" \
+        > "output_benchmark/run-${run}-${copies}-${workers}.txt"
+    done
+  done
+done
+```
+
+Measured on macOS 26.4.1 (arm64, 18 logical CPUs reported), Python 3.12.16 and RDKit 2026.09.1. Each cell is the median wall time in seconds from three fresh interpreter runs. Timing starts after imports and CSV loading and includes pool startup, transfer of results and shutdown. It excludes clustering and plotting. Each larger input repeats the same 28 rows in memory; every copy triggers fresh descriptor calculations. The row dictionaries are reused, so memory for a real CSV of distinct rows can be higher.
+
+| Input rows | 1 process (s) | 2 workers (s) | 4 workers (s) |
+| ---: | ---: | ---: | ---: |
+| 28 | 0.019 | 1.056 | 1.356 |
+| 560 | 0.341 | 1.219 | 1.446 |
+| 2,800 | 1.758 | 1.932 | 1.813 |
+| 11,200 | 6.896 | 4.588 | 3.184 |
+
+The optional automatic mode uses the smallest **tested** size with a clear four-worker advantage as a conservative starting point. The crossover depends on SMILES complexity, hardware and start method. To check a new dataset, pass `--csv path/to/input.csv --copies 1` and compare explicit worker counts. Use the descriptor benchmark for large inputs because full-pipeline Butina clustering has quadratic memory demand.
+
+### Reading per-process results
+
+One observed run with 11,200 rows and four workers:
+
+```text
+role       pid    ppid   user_s    sys_s peak_RSS_MiB
+worker   58583   58578    1.905    1.214        56.1
+worker   58581   58578    1.918    1.215        56.2
+worker   58580   58578    1.933    1.214        56.1
+worker   58582   58578    1.928    1.216        56.0
+parent   58578   57469    0.246    0.490        67.2
+rows=11200 workers=4 valid=11200 invalid=0 wall_s=3.1844
+```
+
+`user_s` and `sys_s` are cumulative CPU seconds per PID, including interpreter startup and imports. `peak_RSS_MiB` is the maximum resident memory for that PID. Workers can share pages and reach their peaks at different times, so adding peaks does not give the simultaneous physical-memory peak. The multiprocessing resource tracker does bookkeeping and is outside this benchmark report.
+
+To sample the **full pipeline** while it is running on macOS, use the project interpreter directly so `$!` identifies the Python parent. This shows CPU percentage and current RSS in KiB for the parent and its direct children, including the resource tracker. Short-lived workers may finish between samples.
+
+```bash
+uv sync --locked
+.venv/bin/python main.py --output output_profile --workers 2 csv data/molecules.csv &
+pipeline_pid=$!
+while kill -0 "$pipeline_pid" 2>/dev/null; do
+  ps -axo pid=,ppid=,%cpu=,rss=,comm= | awk -v parent="$pipeline_pid" '$1 == parent || $2 == parent'
+  sleep 0.5
+done
+wait "$pipeline_pid"
+```
 
 ## Retrieving molecules from PubChem
 
