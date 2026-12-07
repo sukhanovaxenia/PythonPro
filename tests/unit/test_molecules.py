@@ -4,6 +4,7 @@ from pipeline.molecules import Molecule
 
 
 class MoleculeTests(unittest.TestCase):
+    """Unit tests for the Molecule class and its methods."""
     def test_from_row_and_report_for_ethanol(self):
         mol = Molecule.from_row({"mol_id": "ethanol", "smiles": "CCO"})
         self.assertIsInstance(mol, Molecule)

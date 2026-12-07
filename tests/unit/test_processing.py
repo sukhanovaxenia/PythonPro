@@ -15,6 +15,7 @@ ROWS = [
 
 
 class ProcessingTests(unittest.TestCase):
+    """Unit tests for the processing module, focusing on property calculation and worker management."""
     def test_invalid_records_are_separated_in_input_order(self):
         valid, rejected = calculate_properties(ROWS)
         self.assertEqual([m.mol_id for m in valid], ["first", "ring", "repeat"])

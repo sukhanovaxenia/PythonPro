@@ -7,6 +7,7 @@ from pipeline.reporting import print_statistics
 
 
 class StatisticsTests(unittest.TestCase):
+    """Unit tests for the print_statistics function, ensuring correct console output for various molecule lists and invalid counts."""
     def output_lines(self, molecules, invalid_count):
         output = io.StringIO()
         with redirect_stdout(output):

@@ -15,6 +15,8 @@ logger = logging.getLogger(__name__)
 def plot_graph(
     molecules: list[Molecule], cluster_labels: list[int], output_folder: str
 ) -> None:
+    """Builds a TMAP layout for the given molecules and saves the plot to the specified output folder.
+    Each molecule must have a fingerprint, and the number of cluster labels must match the number of"""
     if len(molecules) < 2 or len(cluster_labels) != len(molecules):
         raise ValueError(
             "Plot requires at least two molecules and one cluster label per molecule"

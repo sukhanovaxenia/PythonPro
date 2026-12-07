@@ -27,6 +27,7 @@ def response(cid, smiles):
 
 
 class PubChemSourceTests(unittest.TestCase):
+    """Unit tests for the PubChemSource class, focusing on fetching molecules by CID and handling various response scenarios."""
     def setUp(self):
         module = "pipeline.sources.pubchem"
         self.get = self.enterContext(patch(f"{module}.requests.Session.get"))

@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class PubChemCliTests(unittest.TestCase):
+    """Tests the PubChem CLI using a local HTTP server to simulate PubChem responses."""
     def test_http_to_reports_and_graph(self):
         requests = []
         smiles = {"1": "CCO", "2": "C1", "4": "c1ccccc1"}

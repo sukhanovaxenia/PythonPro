@@ -10,6 +10,8 @@ logger = logging.getLogger(__name__)
 
 
 def write_csv(file_path: str, values: list[dict]) -> None:
+    """Writes a list of dictionaries to a CSV file at the specified path.
+    Creates the parent directory if it does not exist. If the list is empty, no file is created."""
     if values:
         path = Path(file_path)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -21,6 +23,7 @@ def write_csv(file_path: str, values: list[dict]) -> None:
 
 
 def print_statistics(molecules: list[Molecule], invalid_count: int) -> None:
+    """Prints statistics about the valid and invalid molecules to the console."""
     total = len(molecules) + invalid_count
     print(f"Valid molecules: {len(molecules)} / {total}")
     print(f"Ro5 pass: {sum(m.ro5_pass for m in molecules)} / {total}")

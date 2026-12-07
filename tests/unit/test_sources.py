@@ -9,6 +9,7 @@ from pipeline.sources import CsvSource, ReinventSource
 
 
 class SourceTests(unittest.TestCase):
+    """Unit tests for the CsvSource and ReinventSource classes, focusing on CSV reading and Reinvent configuration."""
     def test_csv_requires_both_columns(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "wrong.csv"

@@ -16,6 +16,10 @@ logger = logging.getLogger(__name__)
 
 
 def worker_count(rows: int, requested: WorkerSetting) -> int:
+    """Determine the number of worker processes to use for descriptor calculation.
+    If requested is "auto", it will use a conservative default based on the number of rows and available CPU cores. Otherwise, it will use the requested number of workers,
+    but not more than the number of rows or available CPU cores.
+    """
     if requested == "auto":
         if rows < AUTO_POOL_MIN_ROWS:
             return 1
@@ -33,6 +37,9 @@ def worker_count(rows: int, requested: WorkerSetting) -> int:
 def calculate_properties(
     rows: list[dict], workers: WorkerSetting = 1
 ) -> tuple[list[Molecule], list[dict]]:
+    """"Calculate molecular properties for a list of rows in parallel, preserving input order.
+    Returns a tuple of (valid_molecules, invalid_rows).
+    Each row must contain a 'smiles' key. Invalid SMILES will result in None"""
     count = worker_count(len(rows), workers)
     logger.info(
         "Calculating descriptors for %d rows using %d process(es)", len(rows), count

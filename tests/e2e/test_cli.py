@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class CommandLineTests(unittest.TestCase):
+    """Tests the command-line interface of the pipeline using subprocess calls."""
     def test_legacy_flags_and_mixed_input(self):
         with TemporaryDirectory() as folder:
             d = Path(folder)
