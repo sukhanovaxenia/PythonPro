@@ -43,7 +43,11 @@ class Molecule:
             or not isinstance(smiles, str)
             or not smiles.strip()
         ):
-            logger.debug("Missing molecule ID or SMILES: mol_id=%r", mol_id)
+            logger.debug(
+                "Expected non-empty strings for mol_id and smiles, got %r and %r",
+                mol_id,
+                smiles,
+            )
             return None
         molecule = Chem.MolFromSmiles(smiles)
         if molecule is None:

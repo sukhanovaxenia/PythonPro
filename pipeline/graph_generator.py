@@ -4,9 +4,9 @@ import logging
 from pathlib import Path
 
 from pipeline.clustering import clusterise
-from pipeline.processing import WorkerSetting, calculate_properties
-from pipeline.reporting import print_statistics, write_csv
-from pipeline.sources import Source
+from pipeline.properties_calculation import WorkerSetting, calculate_properties
+from pipeline.reporting import log_statistics, write_csv
+from pipeline.sources import CsvSource, Source
 
 logger = logging.getLogger(__name__)
 
@@ -23,56 +23,41 @@ class GraphGenerator:
     ) -> None:
         self.source = source
         self.workers = workers
-        self.output_folder = output_folder
-        self.output_file_path = str(Path(output_folder) / output_name)
-        self.invalid_output_file_path = str(Path(output_folder) / invalid_name)
-        self._rows = []
-        self._valid_molecules = []
-        self._invalid_molecules = []
-        self._cluster_labels = []
-
-    def load_molecule(self) -> None:
-        self._rows = self.source.get_rows()
-
-    def calculate_properties(self) -> None:
-        self._valid_molecules, self._invalid_molecules = calculate_properties(
-            self._rows, self.workers
-        )
-
-    def print_statistics(self) -> None:
-        print_statistics(self._valid_molecules, len(self._invalid_molecules))
-
-    def clusterise(self) -> None:
-        self._cluster_labels = clusterise(self._valid_molecules)
-
-    def plot_graph(self) -> None:
-        from pipeline.plotting import plot_graph
-
-        plot_graph(self._valid_molecules, self._cluster_labels, self.output_folder)
-
-    def filter_output(self) -> list[dict]:
-        return [molecule.to_report() for molecule in self._valid_molecules]
-
-    save_processed_data = staticmethod(write_csv)
+        self.output_folder = Path(output_folder)
+        self.output_file_path = self.output_folder / output_name
+        self.invalid_output_file_path = self.output_folder / invalid_name
 
     def run(self) -> None:
-        Path(self.output_folder).mkdir(parents=True, exist_ok=True)
+        # Empty reports from a previous run can be removed, so reserve their paths.
+        paths = [
+            self.output_file_path,
+            self.invalid_output_file_path,
+            self.output_folder / "molecules.html",
+            self.output_folder / "molecules.js",
+        ]
+        if isinstance(self.source, CsvSource):
+            paths.append(Path(self.source.input_file_path))
+        if len({path.resolve() for path in paths}) != len(paths):
+            raise ValueError("Input and output files must have distinct paths")
+        self.output_folder.mkdir(parents=True, exist_ok=True)
         logger.info("Loading rows from %s", type(self.source).__name__)
-        self._cluster_labels = []
-        self.load_molecule()
-        self.calculate_properties()
-        self.print_statistics()
-        self.save_processed_data(self.invalid_output_file_path, self._invalid_molecules)
-        self.save_processed_data(self.output_file_path, self.filter_output())
-        logger.info(
-            "Processed %d valid and %d invalid rows",
-            len(self._valid_molecules),
-            len(self._invalid_molecules),
-        )
-        if len(self._valid_molecules) < 2:
+        rows = self.source.get_rows()
+        valid, invalid = calculate_properties(rows, self.workers)
+        log_statistics(valid, len(invalid))
+        write_csv(self.invalid_output_file_path, invalid)
+        write_csv(self.output_file_path, [molecule.to_report() for molecule in valid])
+        logger.info("Processed %d valid and %d invalid rows", len(valid), len(invalid))
+
+        if len(valid) < 2:
+            for name in ("molecules.html", "molecules.js"):
+                (self.output_folder / name).unlink(missing_ok=True)
             logger.info("Graph requires at least two valid molecules")
             return
-        self.clusterise()
-        logger.info("Drawing %d clusters", len(set(self._cluster_labels)))
-        self.plot_graph()
+
+        # Load the visualization stack only for runs that actually produce a graph.
+        from pipeline.plotting import DEFAULT_SERIES, plot_graph
+
+        labels = clusterise(valid)
+        logger.info("Drawing %d clusters", len(set(labels)))
+        plot_graph(valid, labels, str(self.output_folder), series=DEFAULT_SERIES)
         logger.info("Saved graph to %s", self.output_folder)

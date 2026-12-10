@@ -1,6 +1,7 @@
 import json
 import os
 import unittest
+from contextlib import chdir
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -10,6 +11,7 @@ from pipeline.sources import CsvSource, ReinventSource
 
 class SourceTests(unittest.TestCase):
     """Unit tests for the CsvSource and ReinventSource classes, focusing on CSV reading and Reinvent configuration."""
+
     def test_csv_requires_both_columns(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "wrong.csv"
@@ -23,6 +25,36 @@ class SourceTests(unittest.TestCase):
             path.write_text("mol_id,smiles\na,CCO\nb,C,extra\n")
             with self.assertRaisesRegex(ValueError, "line 3"):
                 CsvSource(str(path)).get_rows()
+
+    def test_csv_collects_all_row_width_errors(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "mixed.csv"
+            path.write_text("mol_id,smiles\na\nb,CCO,extra\nc,CCO\nd,\n")
+            with self.assertRaises(ValueError) as error:
+                CsvSource(str(path)).get_rows()
+            self.assertIn("too few CSV fields at line 2", str(error.exception))
+            self.assertIn("too many CSV fields at line 3", str(error.exception))
+            self.assertNotIn("line 5", str(error.exception))
+
+    def test_csv_without_header(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "empty.csv"
+            path.touch()
+            with self.assertRaisesRegex(ValueError, "empty CSV"):
+                CsvSource(str(path)).get_rows()
+
+    def test_reinvent_relative_executable(self):
+        with TemporaryDirectory() as folder, chdir(folder):
+            Path("bin").mkdir()
+            Path("bin/reinvent").touch()
+            Path("model.prior").touch()
+            with patch.dict(
+                os.environ,
+                REINVENT_EXECUTABLE="./bin/reinvent",
+                REINVENT_MODEL_FILE="model.prior",
+            ):
+                source = ReinventSource()
+            self.assertEqual(source.executable, str(Path("bin/reinvent").resolve()))
 
     def test_reinvent_configuration_and_output(self):
         def sample(command, *, check, cwd):

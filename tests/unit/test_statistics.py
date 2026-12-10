@@ -1,18 +1,16 @@
-import io
 import unittest
-from contextlib import redirect_stdout
 from types import SimpleNamespace
 
-from pipeline.reporting import print_statistics
+from pipeline.reporting import log_statistics
 
 
 class StatisticsTests(unittest.TestCase):
-    """Unit tests for the print_statistics function, ensuring correct console output for various molecule lists and invalid counts."""
+    """Unit tests for the log_statistics function, ensuring correct console output for various molecule lists and invalid counts."""
+
     def output_lines(self, molecules, invalid_count):
-        output = io.StringIO()
-        with redirect_stdout(output):
-            print_statistics(molecules, invalid_count)
-        return output.getvalue().splitlines()
+        with self.assertLogs("pipeline.reporting", level="INFO") as log:
+            log_statistics(molecules, invalid_count)
+        return [record.getMessage() for record in log.records]
 
     def test_empty_and_all_invalid_inputs(self):
         for invalid_count in (0, 3):

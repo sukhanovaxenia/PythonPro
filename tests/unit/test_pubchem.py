@@ -1,5 +1,6 @@
 import json
 import unittest
+from http import HTTPStatus
 from unittest.mock import patch
 
 import requests
@@ -8,7 +9,7 @@ from pipeline.sources import PubChemSource
 from pipeline.sources.pubchem import retry_after_seconds
 
 
-def http_response(status=200, body=b"", headers=None):
+def http_response(status=HTTPStatus.OK, body=b"", headers=None):
     result = requests.Response()
     result.status_code = status
     result.url = "https://example.invalid"
@@ -28,6 +29,7 @@ def response(cid, smiles):
 
 class PubChemSourceTests(unittest.TestCase):
     """Unit tests for the PubChemSource class, focusing on fetching molecules by CID and handling various response scenarios."""
+
     def setUp(self):
         module = "pipeline.sources.pubchem"
         self.get = self.enterContext(patch(f"{module}.requests.Session.get"))
@@ -52,7 +54,7 @@ class PubChemSourceTests(unittest.TestCase):
 
     def test_rate_limit_and_timeout_retry_same_cid(self):
         self.get.side_effect = [
-            http_response(429, headers={"Retry-After": "5"}),
+            http_response(HTTPStatus.TOO_MANY_REQUESTS, headers={"Retry-After": "5"}),
             requests.ConnectionError("timeout"),
             response(7, "CCO"),
         ]
@@ -62,9 +64,9 @@ class PubChemSourceTests(unittest.TestCase):
 
     def test_final_backoff_applies_before_next_cid(self):
         self.get.side_effect = [
-            http_response(503),
-            http_response(503),
-            http_response(503, headers={"Retry-After": "8"}),
+            http_response(HTTPStatus.SERVICE_UNAVAILABLE),
+            http_response(HTTPStatus.SERVICE_UNAVAILABLE),
+            http_response(HTTPStatus.SERVICE_UNAVAILABLE, headers={"Retry-After": "8"}),
             response(2, "CCO"),
         ]
         rows = PubChemSource(["1", "2"]).get_rows()
@@ -73,7 +75,7 @@ class PubChemSourceTests(unittest.TestCase):
 
     def test_skip_missing_and_broken_records(self):
         self.get.side_effect = [
-            http_response(404),
+            http_response(HTTPStatus.NOT_FOUND),
             http_response(body=b"<html>busy</html>"),
             http_response(body=b"{}"),
             response(999, "CCO"),

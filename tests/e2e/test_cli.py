@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class CommandLineTests(unittest.TestCase):
     """Tests the command-line interface of the pipeline using subprocess calls."""
+
     def test_legacy_flags_and_mixed_input(self):
         with TemporaryDirectory() as folder:
             d = Path(folder)
@@ -39,7 +40,7 @@ class CommandLineTests(unittest.TestCase):
                 text=True,
                 check=True,
             )
-            self.assertIn("Valid molecules: 1 / 2", proc.stdout)
+            self.assertIn("Valid molecules: 1 / 2", proc.stderr)
             self.assertIn("1 valid and 1 invalid", (d / "logs/run.log").read_text())
             self.assertEqual(CsvSource(d / "bad.csv").get_rows()[0]["note"], "broken")
             self.assertEqual(CsvSource(d / "valid.csv").get_rows()[0]["mol_id"], "a")
@@ -120,6 +121,62 @@ class CommandLineTests(unittest.TestCase):
             )
             self.assertFalse((d / "molecules.html").exists())
             self.assertFalse((d / "molecules_processed.csv").exists())
+
+    def test_input_cannot_be_removed_as_a_stale_report(self):
+        with TemporaryDirectory() as folder:
+            data = Path(folder) / "molecules_invalid.csv"
+            original = "mol_id,smiles\na,CCO\n"
+            data.write_text(original)
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "main.py"),
+                    "--output",
+                    folder,
+                    "csv",
+                    str(data),
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 1)
+            self.assertIn("distinct paths", proc.stderr)
+            self.assertEqual(data.read_text(), original)
+
+    def test_reruns_replace_only_current_reports(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            data = root / "input.csv"
+            keep = root / "notes.txt"
+            keep.write_text("keep")
+            command = [
+                sys.executable,
+                str(ROOT / "main.py"),
+                "--output",
+                folder,
+                "csv",
+                str(data),
+            ]
+            outputs = {
+                "molecules_processed.csv",
+                "molecules_invalid.csv",
+                "molecules.html",
+                "molecules.js",
+            }
+            for rows, expected in (
+                ("a,CCO\nb,C\nc,\n", outputs),
+                ("a,CCO\n", {"molecules_processed.csv"}),
+                ("c,\n", {"molecules_invalid.csv"}),
+                ("", set()),
+            ):
+                with self.subTest(rows=rows):
+                    data.write_text("mol_id,smiles\n" + rows)
+                    subprocess.run(command, check=True, capture_output=True)
+                    self.assertEqual(
+                        {name for name in outputs if (root / name).exists()}, expected
+                    )
+                    self.assertEqual(keep.read_text(), "keep")
 
     def test_workers_produce_identical_reports(self):
         with TemporaryDirectory() as folder:

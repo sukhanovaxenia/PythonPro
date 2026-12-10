@@ -5,6 +5,7 @@ from pipeline.molecules import Molecule
 
 class MoleculeTests(unittest.TestCase):
     """Unit tests for the Molecule class and its methods."""
+
     def test_from_row_and_report_for_ethanol(self):
         mol = Molecule.from_row({"mol_id": "ethanol", "smiles": "CCO"})
         self.assertIsInstance(mol, Molecule)
@@ -56,6 +57,11 @@ class MoleculeTests(unittest.TestCase):
     def test_missing_identifier_is_invalid(self):
         for value in (None, "", "   "):
             self.assertIsNone(Molecule.from_row({"mol_id": value, "smiles": "CCO"}))
+
+    def test_numeric_id_is_reported_as_invalid(self):
+        with self.assertLogs("pipeline.molecules", level="DEBUG") as log:
+            self.assertIsNone(Molecule.from_row({"mol_id": 42, "smiles": "CCO"}))
+        self.assertIn("Expected non-empty strings", log.records[0].getMessage())
 
 
 class Ro5Tests(unittest.TestCase):

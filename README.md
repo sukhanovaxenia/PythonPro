@@ -9,9 +9,9 @@ This RDKit pipeline reads molecular SMILES from a CSV file, retrieves them by Pu
 | Module | Responsibility |
 | --- | --- |
 | `main.py` | Select the CSV, PubChem or REINVENT source and configure logging |
-| `reference_pipeline.py` | Original CSV command and flags |
+| `reference_pipeline.py` | Compatibility wrapper for the original CSV flags; delegates to `main.py` |
 | `pipeline/sources/` | Read CSV, fetch PubChem records, or convert REINVENT4 output into rows |
-| `pipeline/molecules.py`, `pipeline/processing.py` | Calculate descriptors and separate valid and invalid rows |
+| `pipeline/molecules.py`, `pipeline/properties_calculation.py` | Calculate descriptors and separate valid and invalid rows |
 | `pipeline/clustering.py`, `pipeline/plotting.py` | Butina clusters and interactive TMAP/Faerun graph |
 | `pipeline/reporting.py`, `pipeline/graph_generator.py` | Console and CSV output, pipeline orchestration |
 | `tests/unit/` | Molecule descriptors and fingerprints, Ro5 boundaries, console statistics, processing and sources |
@@ -29,7 +29,7 @@ uv run python reference_pipeline.py -d data -i molecules.csv -D output_check
 uv run python main.py --output output_csv --workers 2 --log-file output_csv/run.log csv data/molecules.csv
 ```
 
-Both entry points and both benchmark commands accept `--log-file` and `--log-level`. INFO records the source, effective worker count, report paths, graph stages and elapsed time. DEBUG adds individual rejected IDs, PubChem attempts and error tracebacks. Messages go to stderr and, if requested, the log file. Descriptor statistics and benchmark measurements remain on stdout.
+Both entry points and both benchmark commands accept `--log-file` and `--log-level`. INFO records the source, effective worker count, report paths, graph stages and elapsed time. DEBUG adds individual rejected IDs, PubChem attempts and error tracebacks. Messages go to stderr and, if requested, the log file. Molecule statistics use the INFO logger. Benchmark measurements go to stdout. The available log levels are DEBUG, INFO, WARNING, ERROR and CRITICAL.
 
 ```bash
 uv run python reference_pipeline.py -D output_check --log-file output_check/run.log
@@ -39,9 +39,11 @@ uv run python -m benchmarks.matrix --runs 1 --copies 1 --workers 1 2 --log-file 
 
 `--workers` controls descriptor and fingerprint calculation. The default is one process. Explicit counts use up to the requested number of processes and retain input row order. The optional `--workers auto` uses one process below 11,200 input rows and up to four at or above that size, limited by detected CPU availability. On machines with tighter memory or CPU quotas, use an explicit count. For small inputs, starting processes can cost more time than it saves. Butina uses all pairwise distances and still requires quadratic memory.
 
+A CSV requires a header with `mol_id` and `smiles`. Rows with a different number of values than the header are reported together with their line numbers. Empty fields in otherwise well-formed rows are handled by molecule validation.
+
 ## Measuring descriptor processing
 
-Run these commands from the repository root on macOS or Linux. This benchmark calls the same `calculate_properties()` as the CLI. Each run prints one line per compute PID (parent and every pool worker). It uses the Python standard library.
+Run these commands from the repository root on macOS or Linux. The per-process profiler requires the Unix `resource` module, which is unavailable on Windows. This benchmark calls the same `calculate_properties()` as the CLI. Each run prints one line per compute PID (parent and every pool worker). It uses the Python standard library.
 
 ```bash
 # With the original 28 rows, compare direct execution with a two-worker pool
@@ -105,13 +107,13 @@ Pass one or more numeric compound IDs in the order you want them processed.
 uv run python main.py --output output_pubchem --log-file output_pubchem/run.log pubchem 2244 2519
 ```
 
-The source reuses a requests session across CIDs and checks the HTTP status before decoding JSON. It requests the full SMILES property. The returned CID becomes `mol_id`. Duplicate IDs are fetched once per run. Requests are serial, with a minimum 0.3-second pause between attempts and a 10-second network timeout. For timeouts, connection errors and HTTP 408, 429, 500, 502, 503 or 504, it makes at most three attempts per CID. Retries use increasing delays and honor a longer `Retry-After` value. The rate limiter is local to one run. If several jobs share an IP, coordinate their request rate. [PubChem usage policy](https://pubchem.ncbi.nlm.nih.gov/docs/programmatic-access)
+Set `PUBCHEM_BASE_URL` to use a mirror or a local test server. The URL must end at the compound CID endpoint, before the CID itself. The source reuses a requests session across CIDs and checks the HTTP status before decoding JSON. It requests the full SMILES property. The returned CID becomes `mol_id`. Duplicate IDs are fetched once per run. Requests are serial, with a minimum 0.3-second pause between attempts and a 10-second network timeout. For timeouts, connection errors and HTTP 408, 429, 500, 502, 503 or 504, it makes at most three attempts per CID. Retries use increasing delays and honor a longer `Retry-After` value. The rate limiter is local to one run. If several jobs share an IP, coordinate their request rate. [PubChem usage policy](https://pubchem.ncbi.nlm.nih.gov/docs/programmatic-access)
 
 The log identifies malformed or missing CIDs and failed requests. The invalid-molecule CSV contains retrieved records with empty or unparseable SMILES. Console molecule counts refer to retrieved records. If no records are retrieved, the command exits with an error. For larger datasets, save the processed CID/SMILES columns for reuse with the CSV source.
 
 ## Sampling with REINVENT4
 
-Install REINVENT4 in its own environment and supply a compatible small-molecule prior. Copy `.env.example` to `.env` and set `REINVENT_EXECUTABLE` and `REINVENT_MODEL_FILE` to absolute paths. CSV mode requires only the project dependencies.
+Install REINVENT4 in its own environment and supply a compatible small-molecule prior. Copy `.env.example` to `.env` and set `REINVENT_EXECUTABLE` and `REINVENT_MODEL_FILE` to the executable and model paths. Relative paths are resolved from the launch directory. A bare executable name is looked up on PATH. CSV mode requires only the project dependencies.
 
 ```bash
 uv run --env-file .env python main.py --output output_reinvent --workers 2 reinvent --num-smiles 30
@@ -121,7 +123,7 @@ The external program samples on CPU. The pipeline reads the generated `SMILES` c
 
 ## Results and checks
 
-Use a separate output directory for each dataset. The modular CLI writes `molecules_processed.csv` for valid molecules and `molecules_invalid.csv` when invalid records occur. The original CLI keeps its historical invalid filename, `molecules_invalid`, configurable with `-I`. With at least two valid molecules, open `molecules.html` in a browser and keep `molecules.js` alongside it.
+Each successful run updates the reports in its output directory and removes previous reports or graph files that no longer apply. Use separate directories to retain results from different datasets. The modular CLI writes `molecules_processed.csv` for valid molecules and `molecules_invalid.csv` when invalid records occur. The original CLI keeps its historical invalid filename, `molecules_invalid`, configurable with `-I`. With at least two valid molecules, open `molecules.html` in a browser and keep `molecules.js` alongside it.
 
 ```bash
 # Separate suites

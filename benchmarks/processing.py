@@ -27,7 +27,7 @@ def report_usage(role: str) -> None:
 
 
 def main() -> None:
-    from pipeline.processing import calculate_properties
+    from pipeline.properties_calculation import calculate_properties
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv", default="data/molecules.csv")

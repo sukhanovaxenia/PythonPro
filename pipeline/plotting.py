@@ -1,6 +1,7 @@
 """Build the TMAP layout and render it with Faerun."""
 
 import logging
+from dataclasses import dataclass
 
 import numpy as np
 from faerun import Faerun
@@ -12,11 +13,29 @@ from pipeline.molecules import Molecule
 logger = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True)
+class PlotSeries:
+    field: str
+    title: str
+    colormap: str
+    categorical: bool = False
+
+
+DEFAULT_SERIES = (
+    PlotSeries("cluster", "Cluster", "tab20", categorical=True),
+    PlotSeries("LogP", "LogP", "viridis"),
+    PlotSeries("MW", "MolWt", "plasma"),
+)
+
+
 def plot_graph(
-    molecules: list[Molecule], cluster_labels: list[int], output_folder: str
+    molecules: list[Molecule],
+    cluster_labels: list[int],
+    output_folder: str,
+    *,
+    series: tuple[PlotSeries, ...] = DEFAULT_SERIES,
 ) -> None:
-    """Builds a TMAP layout for the given molecules and saves the plot to the specified output folder.
-    Each molecule must have a fingerprint, and the number of cluster labels must match the number of"""
+    """Render one color series per configured molecule field or cluster assignment."""
     if len(molecules) < 2 or len(cluster_labels) != len(molecules):
         raise ValueError(
             "Plot requires at least two molecules and one cluster label per molecule"
@@ -43,9 +62,10 @@ def plot_graph(
             "x": x,
             "y": y,
             "c": [
-                cluster_labels,
-                [molecule.LogP for molecule in molecules],
-                [molecule.MW for molecule in molecules],
+                cluster_labels
+                if item.field == "cluster"
+                else [getattr(m, item.field) for m in molecules]
+                for item in series
             ],
             "labels": [
                 f"{molecule.smiles}__{molecule.mol_id}" for molecule in molecules
@@ -53,11 +73,11 @@ def plot_graph(
         },
         shader="smoothCircle",
         point_scale=10,
-        colormap=["tab20", "viridis", "plasma"],
-        categorical=[True, False, False],
-        series_title=["Cluster", "LogP", "MolWt"],
+        colormap=[item.colormap for item in series],
+        categorical=[item.categorical for item in series],
+        series_title=[item.title for item in series],
         has_legend=True,
-        legend_title=["Cluster", "LogP", "MolWt"],
+        legend_title=[item.title for item in series],
     )
     f.add_tree(
         name="molecules_tree",

@@ -21,6 +21,11 @@ class ReinventSource(Source):
             raise ValueError(
                 "Set REINVENT_EXECUTABLE and REINVENT_MODEL_FILE for REINVENT sampling"
             )
+        # Bare commands use PATH; paths must survive the sampling subprocess changing cwd.
+        if os.path.dirname(self.executable):
+            self.executable = str(
+                Path(self.executable).expanduser().resolve(strict=True)
+            )
         if num_smiles < 1:
             raise ValueError("num_smiles must be positive")
         self.model_file = str(Path(model_file).expanduser().resolve(strict=True))

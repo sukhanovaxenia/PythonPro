@@ -2,9 +2,11 @@
 
 import csv
 import json
+import os
 import subprocess
 import sys
 import unittest
+from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class PubChemCliTests(unittest.TestCase):
     """Tests the PubChem CLI using a local HTTP server to simulate PubChem responses."""
+
     def test_http_to_reports_and_graph(self):
         requests = []
         smiles = {"1": "CCO", "2": "C1", "4": "c1ccccc1"}
@@ -24,9 +27,9 @@ class PubChemCliTests(unittest.TestCase):
                 requests.append(self.path)
                 cid = self.path.split("/")[1]
                 if cid not in smiles:
-                    self.send_error(404)
+                    self.send_error(HTTPStatus.NOT_FOUND)
                     return
-                self.send_response(200)
+                self.send_response(HTTPStatus.OK)
                 self.end_headers()
                 data = {
                     "PropertyTable": {
@@ -50,12 +53,7 @@ class PubChemCliTests(unittest.TestCase):
                 proc = subprocess.run(
                     [
                         sys.executable,
-                        "-c",
-                        (
-                            "import sys; from pipeline.sources import pubchem; "
-                            "pubchem.COMPOUND_URL=sys.argv.pop(1); from main import main; main()"
-                        ),
-                        url,
+                        str(ROOT / "main.py"),
                         "--output",
                         folder,
                         "--workers",
@@ -69,6 +67,7 @@ class PubChemCliTests(unittest.TestCase):
                         "1",
                     ],
                     cwd=ROOT,
+                    env={**os.environ, "PUBCHEM_BASE_URL": url},
                     capture_output=True,
                     text=True,
                     timeout=90,
@@ -82,7 +81,7 @@ class PubChemCliTests(unittest.TestCase):
                 requests, [f"/{n}/property/SMILES/JSON" for n in range(1, 5)]
             )
             self.assertIn("Skipping CID 3: HTTP 404", proc.stderr)
-            self.assertIn("Valid molecules: 2 / 3", proc.stdout)
+            self.assertIn("Valid molecules: 2 / 3", proc.stderr)
             path = Path(folder)
             with (path / "molecules_invalid.csv").open() as f:
                 self.assertEqual(

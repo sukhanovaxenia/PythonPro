@@ -17,6 +17,7 @@ def clusterise(molecules: list[Molecule]) -> list[int]:
     n = len(fingerprints)
     if n < 2:
         return [0] * n
+
     logger.info(
         "Clustering %d molecules (%d pairs, Butina threshold 0.7)", n, n * (n - 1) // 2
     )
@@ -27,9 +28,11 @@ def clusterise(molecules: list[Molecule]) -> list[int]:
         )
         distances[i, :i] = row
         distances[:i, i] = distances[i, :i]
+
     clusters = Butina.ClusterData(distances, n, 0.7, isDistData=True)
     cluster_labels = [-1] * len(molecules)
     for cluster_id, members in enumerate(clusters):
         for idx in members:
             cluster_labels[idx] = cluster_id
+
     return cluster_labels
