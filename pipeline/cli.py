@@ -62,7 +62,7 @@ def configure_logging(args: argparse.Namespace) -> None:
         handlers=handlers,
         force=True,
     )
-    for name in ("pipeline", "benchmarks", "__main__", "main", "reference_pipeline"):
+    for name in ("pipeline", "benchmarks", "__main__", "main"):
         logging.getLogger(name).setLevel(level)
 
 
@@ -75,8 +75,6 @@ def logged_run(parser: argparse.ArgumentParser, args: argparse.Namespace):
         yield
         logger.info("Run completed in %.3f s", time.perf_counter() - start)
     except Exception as error:
-        if not logger.isEnabledFor(logging.ERROR):
-            parser.exit(1, f"Pipeline failed: {error}\n")
         logger.error(
             "Pipeline failed: %s", error, exc_info=logger.isEnabledFor(logging.DEBUG)
         )

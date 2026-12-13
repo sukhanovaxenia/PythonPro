@@ -1,7 +1,6 @@
 """Read SMILES from PubChem PUG REST by compound ID (CID)."""
 
 import logging
-import os
 import time
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -33,7 +32,7 @@ class PubChemSource(Source):
     """Fetches molecules from PubChem by compound ID (CID) and returns them as a list of dictionaries.
     Each dictionary contains 'mol_id' and 'smiles' keys."""
 
-    DEFAULT_BASE_URL = "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid"
+    COMPOUND_URL = "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid"
     MIN_INTERVAL = 0.3
     MAX_ATTEMPTS = 3
     TRANSIENT_STATUS = (
@@ -45,29 +44,31 @@ class PubChemSource(Source):
         HTTPStatus.GATEWAY_TIMEOUT,
     )
 
-    def __init__(self, cids: list[str]) -> None:
+    def __init__(self, cids: list[str], compound_url: str = COMPOUND_URL) -> None:
         self.cids = cids
-        self.base_url = os.environ.get(
-            "PUBCHEM_BASE_URL", self.DEFAULT_BASE_URL
-        ).rstrip("/")
+        self.compound_url = compound_url.rstrip("/")
         self.next_request_at = 0.0
 
     @staticmethod
-    def _parse_response(response: requests.Response, cid: str) -> dict[str, str]:
-        """Extract a mol_id/SMILES row and check the returned compound ID."""
-        record = response.json()["PropertyTable"]["Properties"][0]
-        if str(record["CID"]) != cid:
-            raise ValueError("unexpected CID in response")
-        smiles = record.get("SMILES")
-        if smiles is None:
-            smiles = ""
-        if not isinstance(smiles, str):
-            raise TypeError("SMILES field must be a string")
+    def _parse_response(response: requests.Response, cid: str) -> dict[str, str] | None:
+        """Extract a mol_id/SMILES row or skip a malformed response."""
+        try:
+            record = response.json()["PropertyTable"]["Properties"][0]
+            if str(record["CID"]) != cid:
+                raise ValueError("unexpected CID in response")
+            smiles = record.get("SMILES")
+            if smiles is None:
+                smiles = ""
+            if not isinstance(smiles, str):
+                raise TypeError("SMILES field must be a string")
+        except (KeyError, IndexError, TypeError, ValueError) as error:
+            logger.warning("Skipping CID %s: invalid PubChem response (%s)", cid, error)
+            return None
         return {"mol_id": cid, "smiles": smiles}
 
     def _fetch_row(self, session: requests.Session, cid: str) -> dict[str, str] | None:
         """Return one molecule row, or None when the CID cannot be retrieved."""
-        url = f"{self.base_url}/{cid}/property/SMILES/JSON"
+        url = f"{self.compound_url}/{cid}/property/SMILES/JSON"
         for attempt in range(1, self.MAX_ATTEMPTS + 1):
             logger.debug("Fetching PubChem CID %s (attempt %d)", cid, attempt)
             wait = self.next_request_at - time.monotonic()
@@ -77,7 +78,6 @@ class PubChemSource(Source):
             try:
                 with session.get(url, timeout=10) as response:
                     response.raise_for_status()
-                    return self._parse_response(response, cid)
             except requests.HTTPError as error:
                 status = error.response.status_code
                 if status not in self.TRANSIENT_STATUS:
@@ -95,17 +95,13 @@ class PubChemSource(Source):
             ) as error:
                 delay = 2 ** (attempt - 1)
                 reason = str(error)
-            except (
-                KeyError,
-                IndexError,
-                TypeError,
-                ValueError,
-                requests.RequestException,
-            ) as error:
+            except requests.RequestException as error:
                 logger.warning(
-                    "Skipping CID %s: invalid PubChem response (%s)", cid, error
+                    "Skipping CID %s: PubChem request failed (%s)", cid, error
                 )
                 return None
+            else:
+                return self._parse_response(response, cid)
             finally:
                 # A server-requested pause also applies before moving to the next CID.
                 self.next_request_at = time.monotonic() + delay

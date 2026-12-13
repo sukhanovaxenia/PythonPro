@@ -10,11 +10,10 @@ logger = logging.getLogger(__name__)
 
 
 def write_csv(file_path: Path, values: list[dict]) -> None:
-    """Replace the report or remove a previous report if this run has no rows."""
-    path = Path(file_path)
+    """Write the report when rows are available."""
     if not values:
-        path.unlink(missing_ok=True)
         return
+    path = Path(file_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=list(values[0]))

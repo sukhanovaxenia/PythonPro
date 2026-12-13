@@ -9,7 +9,6 @@ This RDKit pipeline reads molecular SMILES from a CSV file, retrieves them by Pu
 | Module | Responsibility |
 | --- | --- |
 | `main.py` | Select the CSV, PubChem or REINVENT source and configure logging |
-| `reference_pipeline.py` | Compatibility wrapper for the original CSV flags; delegates to `main.py` |
 | `pipeline/sources/` | Read CSV, fetch PubChem records, or convert REINVENT4 output into rows |
 | `pipeline/molecules.py`, `pipeline/properties_calculation.py` | Calculate descriptors and separate valid and invalid rows |
 | `pipeline/clustering.py`, `pipeline/plotting.py` | Butina clusters and interactive TMAP/Faerun graph |
@@ -22,17 +21,14 @@ This RDKit pipeline reads molecular SMILES from a CSV file, retrieves them by Pu
 Use Python 3.12 or later and install the locked dependencies with `uv sync --locked`.
 
 ```bash
-# Original CSV interface (-i, -o, -I, -d, -D)
-uv run python reference_pipeline.py -d data -i molecules.csv -D output_check
-
-# Modular CLI: global arguments go before the source name
+# Global arguments go before the source name
 uv run python main.py --output output_csv --workers 2 --log-file output_csv/run.log csv data/molecules.csv
 ```
 
-Both entry points and both benchmark commands accept `--log-file` and `--log-level`. INFO records the source, effective worker count, report paths, graph stages and elapsed time. DEBUG adds individual rejected IDs, PubChem attempts and error tracebacks. Messages go to stderr and, if requested, the log file. Molecule statistics use the INFO logger. Benchmark measurements go to stdout. The available log levels are DEBUG, INFO, WARNING, ERROR and CRITICAL.
+The CLI and both benchmark commands accept `--log-file` and `--log-level`. INFO records the source, effective worker count, report paths, graph stages and elapsed time. DEBUG adds individual rejected IDs, PubChem attempts and error tracebacks. Messages go to stderr and, if requested, the log file. Molecule statistics use the INFO logger. Benchmark measurements go to stdout. The available log levels are DEBUG, INFO, WARNING, ERROR and CRITICAL.
 
 ```bash
-uv run python reference_pipeline.py -D output_check --log-file output_check/run.log
+uv run python main.py --output output_check --log-file output_check/run.log csv data/molecules.csv
 uv run python main.py --output output_pubchem --log-file output_pubchem/run.log --log-level DEBUG pubchem 2244 2519
 uv run python -m benchmarks.matrix --runs 1 --copies 1 --workers 1 2 --log-file output_benchmark/run.log
 ```
@@ -107,7 +103,7 @@ Pass one or more numeric compound IDs in the order you want them processed.
 uv run python main.py --output output_pubchem --log-file output_pubchem/run.log pubchem 2244 2519
 ```
 
-Set `PUBCHEM_BASE_URL` to use a mirror or a local test server. The URL must end at the compound CID endpoint, before the CID itself. The source reuses a requests session across CIDs and checks the HTTP status before decoding JSON. It requests the full SMILES property. The returned CID becomes `mol_id`. Duplicate IDs are fetched once per run. Requests are serial, with a minimum 0.3-second pause between attempts and a 10-second network timeout. For timeouts, connection errors and HTTP 408, 429, 500, 502, 503 or 504, it makes at most three attempts per CID. Retries use increasing delays and honor a longer `Retry-After` value. The rate limiter is local to one run. If several jobs share an IP, coordinate their request rate. [PubChem usage policy](https://pubchem.ncbi.nlm.nih.gov/docs/programmatic-access)
+Use `pubchem --compound-url URL CID` or set `PUBCHEM_BASE_URL` to use a mirror or a local test server. The CLI flag takes precedence over the environment variable. The URL must end at the compound CID endpoint, before the CID itself. The source reuses a requests session across CIDs and checks the HTTP status before decoding JSON. It requests the full SMILES property. The returned CID becomes `mol_id`. Duplicate IDs are fetched once per run. Requests are serial, with a minimum 0.3-second pause between attempts and a 10-second network timeout. For timeouts, connection errors and HTTP 408, 429, 500, 502, 503 or 504, it makes at most three attempts per CID. Retries use increasing delays and honor a longer `Retry-After` value. The rate limiter is local to one run. If several jobs share an IP, coordinate their request rate. [PubChem usage policy](https://pubchem.ncbi.nlm.nih.gov/docs/programmatic-access)
 
 The log identifies malformed or missing CIDs and failed requests. The invalid-molecule CSV contains retrieved records with empty or unparseable SMILES. Console molecule counts refer to retrieved records. If no records are retrieved, the command exits with an error. For larger datasets, save the processed CID/SMILES columns for reuse with the CSV source.
 
@@ -123,7 +119,7 @@ The external program samples on CPU. The pipeline reads the generated `SMILES` c
 
 ## Results and checks
 
-Each successful run updates the reports in its output directory and removes previous reports or graph files that no longer apply. Use separate directories to retain results from different datasets. The modular CLI writes `molecules_processed.csv` for valid molecules and `molecules_invalid.csv` when invalid records occur. The original CLI keeps its historical invalid filename, `molecules_invalid`, configurable with `-I`. With at least two valid molecules, open `molecules.html` in a browser and keep `molecules.js` alongside it.
+Each successful run updates the reports in its output directory and removes any of its four output files that the run did not generate. Use separate directories to retain results from different datasets. The CLI writes `molecules_processed.csv` for valid molecules and `molecules_invalid.csv` when invalid records occur. With at least two valid molecules, open `molecules.html` in a browser and keep `molecules.js` alongside it.
 
 ```bash
 # Separate suites

@@ -1,4 +1,5 @@
 import json
+import os
 import unittest
 from http import HTTPStatus
 from unittest.mock import patch
@@ -51,6 +52,20 @@ class PubChemSourceTests(unittest.TestCase):
         self.assertEqual(self.get.call_count, 2)
         self.assertAlmostEqual(self.sleep.call_args.args[0], 0.3)
         self.assertEqual(self.get.call_args.kwargs["timeout"], 10)
+
+    def test_source_uses_constructor_url_and_ignores_environment(self):
+        """Configure the source directly, without CLI environment lookup."""
+        self.get.side_effect = [response(1, "CCO"), response(1, "CCO")]
+        with patch.dict(os.environ, {"PUBCHEM_BASE_URL": "https://ignored.invalid"}):
+            PubChemSource(["1"]).get_rows()
+            PubChemSource(["1"], compound_url="https://mirror.invalid/cid/").get_rows()
+        self.assertEqual(
+            [call.args[0] for call in self.get.call_args_list],
+            [
+                f"{PubChemSource.COMPOUND_URL}/1/property/SMILES/JSON",
+                "https://mirror.invalid/cid/1/property/SMILES/JSON",
+            ],
+        )
 
     def test_rate_limit_and_timeout_retry_same_cid(self):
         self.get.side_effect = [

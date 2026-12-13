@@ -73,12 +73,31 @@ class PubChemCliTests(unittest.TestCase):
                     timeout=90,
                     check=True,
                 )
+                flag_output = Path(folder) / "explicit"
+                subprocess.run(
+                    [
+                        sys.executable,
+                        str(ROOT / "main.py"),
+                        "--output",
+                        str(flag_output),
+                        "pubchem",
+                        "--compound-url",
+                        url,
+                        "1",
+                    ],
+                    cwd=ROOT,
+                    env={**os.environ, "PUBCHEM_BASE_URL": f"{url}/different"},
+                    capture_output=True,
+                    text=True,
+                    timeout=90,
+                    check=True,
+                )
             finally:
                 server.shutdown()
                 thread.join()
 
             self.assertEqual(
-                requests, [f"/{n}/property/SMILES/JSON" for n in range(1, 5)]
+                requests, [f"/{n}/property/SMILES/JSON" for n in (1, 2, 3, 4, 1)]
             )
             self.assertIn("Skipping CID 3: HTTP 404", proc.stderr)
             self.assertIn("Valid molecules: 2 / 3", proc.stderr)
@@ -91,3 +110,6 @@ class PubChemCliTests(unittest.TestCase):
                 self.assertEqual([r["mol_id"] for r in csv.DictReader(f)], ["1", "4"])
             for name in ("molecules.html", "molecules.js"):
                 self.assertGreater((path / name).stat().st_size, 0)
+
+            with (flag_output / "molecules_processed.csv").open() as f:
+                self.assertEqual([r["mol_id"] for r in csv.DictReader(f)], ["1"])

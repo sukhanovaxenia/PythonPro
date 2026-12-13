@@ -1,7 +1,9 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
-from pipeline.reporting import log_statistics
+from pipeline.reporting import log_statistics, write_csv
 
 
 class StatisticsTests(unittest.TestCase):
@@ -48,3 +50,18 @@ class StatisticsTests(unittest.TestCase):
             [line.split()[0] for line in lines[3:]], [f"M{i}" for i in range(10)]
         )
         self.assertEqual(lines[3], "M0 100.25 1 20 0.5 True")
+
+
+class CsvReportTests(unittest.TestCase):
+    """Tests the CSV writer independently of pipeline cleanup."""
+
+    def test_empty_rows_do_not_delete_existing_report(self):
+        """Keep an existing CSV when the write call has no rows."""
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "report.csv"
+            write_csv(path, [{"mol_id": "M1"}])
+            before = path.read_bytes()
+
+            write_csv(path, [])
+
+            self.assertEqual(path.read_bytes(), before)

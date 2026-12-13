@@ -13,28 +13,23 @@ ROOT = Path(__file__).resolve().parents[2]
 class CommandLineTests(unittest.TestCase):
     """Tests the command-line interface of the pipeline using subprocess calls."""
 
-    def test_legacy_flags_and_mixed_input(self):
+    def test_csv_with_valid_and_invalid_rows(self):
+        """Write both reports and keep additional fields on invalid rows."""
         with TemporaryDirectory() as folder:
             d = Path(folder)
             (d / "test.csv").write_text("mol_id,smiles,note\na,CCO,ok\nb,C1,broken\n")
             proc = subprocess.run(
                 [
                     sys.executable,
-                    str(ROOT / "reference_pipeline.py"),
-                    "-d",
+                    str(ROOT / "main.py"),
+                    "--output",
                     folder,
-                    "-i",
-                    "test.csv",
-                    "-D",
-                    folder,
-                    "-o",
-                    "valid.csv",
-                    "-I",
-                    "bad.csv",
                     "--workers",
                     "2",
                     "--log-file",
                     str(d / "logs/run.log"),
+                    "csv",
+                    str(d / "test.csv"),
                 ],
                 capture_output=True,
                 text=True,
@@ -42,8 +37,12 @@ class CommandLineTests(unittest.TestCase):
             )
             self.assertIn("Valid molecules: 1 / 2", proc.stderr)
             self.assertIn("1 valid and 1 invalid", (d / "logs/run.log").read_text())
-            self.assertEqual(CsvSource(d / "bad.csv").get_rows()[0]["note"], "broken")
-            self.assertEqual(CsvSource(d / "valid.csv").get_rows()[0]["mol_id"], "a")
+            self.assertEqual(
+                CsvSource(d / "molecules_invalid.csv").get_rows()[0]["note"], "broken"
+            )
+            self.assertEqual(
+                CsvSource(d / "molecules_processed.csv").get_rows()[0]["mol_id"], "a"
+            )
             self.assertFalse((d / "molecules.html").exists())
 
     def test_modular_cli_graph_and_csv(self):
@@ -69,34 +68,39 @@ class CommandLineTests(unittest.TestCase):
             for name in ("molecules.html", "molecules.js"):
                 self.assertGreater((d / name).stat().st_size, 0)
 
-    def test_both_entry_points_log_failures(self):
+    def test_cli_failure_respects_log_level(self):
+        """Keep DEBUG tracebacks and return code 1 silently at CRITICAL."""
         with TemporaryDirectory() as folder:
             output = Path(folder)
             missing = str(output / "absent.csv")
-            for script, args in (
-                ("main.py", ["--output", folder, "csv", missing]),
-                ("reference_pipeline.py", ["-D", folder, "-i", missing]),
-            ):
-                with self.subTest(script=script):
-                    logfile = output / f"{script}.log"
+            for level in ("DEBUG", "CRITICAL"):
+                with self.subTest(level=level):
+                    logfile = output / f"{level}.log"
                     proc = subprocess.run(
                         [
                             sys.executable,
-                            str(ROOT / script),
+                            str(ROOT / "main.py"),
                             "--log-file",
                             str(logfile),
                             "--log-level",
-                            "DEBUG",
-                            *args,
+                            level,
+                            "--output",
+                            folder,
+                            "csv",
+                            missing,
                         ],
                         check=False,
                         capture_output=True,
                         text=True,
                     )
                     self.assertEqual(proc.returncode, 1)
-                    self.assertIn("Pipeline failed", proc.stderr)
-                    self.assertIn("FileNotFoundError", logfile.read_text())
-                    self.assertNotIn("Run completed", logfile.read_text())
+                    if level == "DEBUG":
+                        self.assertIn("Pipeline failed", proc.stderr)
+                        self.assertIn("FileNotFoundError", logfile.read_text())
+                        self.assertNotIn("Run completed", logfile.read_text())
+                    else:
+                        self.assertEqual(proc.stderr, "")
+                        self.assertEqual(logfile.read_text(), "")
 
     def test_all_invalid(self):
         with TemporaryDirectory() as folder:
